@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evaluating Denoising-Time Uncertainty for Failure Monitoring in Video-Action Models</title>
+  <meta name="description" content="Denoising disagreement in video-action models shows where a policy is likely to fail, not when.">
+  <meta property="og:title" content="Evaluating Denoising-Time Uncertainty for Failure Monitoring in Video-Action Models">
+  <meta property="og:description" content="Denoising disagreement in video-action models shows where a policy is likely to fail, not when.">
+  <meta property="og:image" content="static/images/teaser.png">
+  <style>
+    :root {
+      --text: #1f2328;
+      --muted: #57606a;
+      --accent: #6b3fa0;
+      --line: #d8dee4;
+      --bg-soft: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      color: var(--text);
+      background: #fff;
+      line-height: 1.6;
+    }
+    main { max-width: 960px; margin: 0 auto; padding: 56px 24px 72px; }
+    header { text-align: center; }
+    h1 {
+      font-size: clamp(1.6rem, 3.6vw, 2.4rem);
+      line-height: 1.25;
+      margin: 0 0 24px;
+      font-weight: 700;
+    }
+    .authors { font-size: 1.15rem; margin: 0 0 4px; }
+    .authors span { white-space: nowrap; margin: 0 8px; }
+    .affil { color: var(--muted); margin: 0; }
+    .note { color: var(--muted); font-size: 0.9rem; margin: 4px 0 0; }
+    .links { margin: 24px 0 0; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-block;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: var(--text);
+      color: #fff;
+      text-decoration: none;
+      font-size: 0.95rem;
+    }
+    .btn.soon { background: var(--bg-soft); color: var(--muted); border: 1px solid var(--line); cursor: default; }
+    figure { margin: 48px 0 0; width: min(1200px, calc(100vw - 32px)); position: relative; left: 50%; transform: translateX(-50%); }
+    figure img { width: 100%; height: auto; display: block; border-radius: 6px; }
+    figcaption { color: var(--muted); font-size: 0.95rem; margin-top: 12px; }
+    h2 { font-size: 1.5rem; text-align: center; margin: 48px 0 16px; }
+    .abstract { text-align: justify; hyphens: auto; }
+    footer { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Evaluating Denoising-Time Uncertainty for Failure Monitoring in Video-Action Models</h1>
+    <p class="authors">
+      <span>Liza Dahiya<sup>*</sup></span>
+      <span>Ziyin Xiong<sup>*</sup></span>
+      <span>Naman Kumar</span>
+    </p>
+    <p class="affil">Robotics Institute, Carnegie Mellon University</p>
+    <p class="note"><sup>*</sup>Equal contribution</p>
+    <div class="links">
+      <span class="btn soon">Paper (coming soon)</span>
+      <span class="btn soon">Code (coming soon)</span>
+    </div>
+  </header>
+
+  <figure>
+    <img src="static/images/teaser.png" alt="Overview: Cosmos Policy denoises 8 samples per query and we read their disagreement in the action and future-state latents before the last denoising step. Panels show (1) future-state disagreement separates RoboCasa drops at AUROC 0.73 while action disagreement is at chance, (2) the signal tracks hard scenes rather than failure moments, (3) supervised probes fail under LIBERO-Pro shift, and (4) gated replanning keeps success at 75.3% vs. 74.0%.">
+    <figcaption><strong>Denoising disagreement shows where a policy is likely to fail, not when.</strong>
+      Cosmos Policy denoises 8 samples per query, and we measure their disagreement in the action and
+      future-state latents before the last denoising step.</figcaption>
+  </figure>
+
+  <section>
+    <h2>Abstract</h2>
+    <p class="abstract">
+      Video-action models (VAMs) predict both robot actions and the future observations these actions
+      should produce, but they give no signal of when they will fail. Diffusion-based VAMs offer a
+      training-free signal: the disagreement among samples denoised from different random seeds. We
+      study what this disagreement tells us about failures in Cosmos Policy. We measure it separately
+      for actions and for predicted future states, and at two denoising stages, and we test it against
+      step-matched behavioral baselines, temporal controls, supervised latent probes, and a closed-loop
+      replanning study. We find four results. (1)&nbsp;The readout matters: future-state disagreement
+      read before the last denoising step separates RoboCasa object drops from successes at the same
+      step with AUROC 0.73 (95% CI [0.46,&nbsp;0.87] over scenes), while action disagreement is at
+      chance. (2)&nbsp;The signal identifies failure-prone scenes, not upcoming failures: moving or
+      removing the failure onset does not lower its AUROC, and 97% of the variance in its episode mean
+      lies between scenes. (3)&nbsp;Supervised probes show the opposite pattern: they are far more
+      accurate in distribution (AUROC up to 0.99), but under LIBERO-Pro perturbations they keep
+      predicting the success rate of their training data, while disagreement rises under a distractor.
+      (4)&nbsp;Replanning based on the signal keeps the policy's success rate (75.3% vs. 74.0% over 150
+      paired episodes), while replanning at every step loses eight points. It does not raise success,
+      because in hard states the policy's sampled actions usually all succeed or all fail. Denoising
+      disagreement therefore shows where a policy is likely to fail, not when, and fixing these
+      failures requires help from outside the policy rather than re-sampling the same policy.
+    </p>
+  </section>
+
+  <footer>Robotics Institute, Carnegie Mellon University</footer>
+</main>
+</body>
+</html>
