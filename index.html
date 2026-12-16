@@ -8,57 +8,348 @@
   <meta property="og:title" content="Decomposing VAM Uncertainty: Training-Free and Supervised Probes for Robot Failure Detection">
   <meta property="og:description" content="Denoising disagreement in video-action models shows where a policy is likely to fail, not when.">
   <meta property="og:image" content="static/images/teaser.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet">
   <style>
     :root {
+      color-scheme: light;
       --text: #1f2328;
       --muted: #57606a;
       --accent: #6b3fa0;
-      --line: #d8dee4;
-      --bg-soft: #f6f8fa;
+      --line: #e3e0e8;
+      --bg-soft: #f7f6f9;
+      --band: #f5f2f9;
+      --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+      --sans: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+      /* chart roles */
+      --c-surface: #ffffff;
+      --c-ink: #191919;
+      --c-ink2: #666666;
+      --c-grid: #e7e7e7;
+      --c-axis: #c2c2c2;
+      --c-fs: #6b3fa0;      /* future-state disagreement (ours) */
+      --c-other: #a3a3ad;   /* action disagreement and baselines */
+      --c-probe: #00957a;   /* supervised probe */
+      --c-succ: #257de0;    /* success */
+      --c-fail: #f47230;    /* failure */
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      font-family: var(--serif);
+      font-size: 17.5px;
       color: var(--text);
       background: #fff;
-      line-height: 1.6;
+      line-height: 1.65;
+      overflow-x: clip;
     }
-    main { max-width: 960px; margin: 0 auto; padding: 56px 24px 72px; }
+    a { color: var(--accent); }
+    main { max-width: 880px; margin: 0 auto; padding: 48px 24px 72px; }
+    section, header { scroll-margin-top: 72px; }
+    p { margin: 0 0 14px; }
+
+    /* top navigation */
+    .topnav {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      font-family: var(--sans);
+    }
+    .topnav-inner {
+      max-width: 1200px; margin: 0 auto; height: 56px; padding: 0 20px;
+      display: flex; align-items: center; gap: 16px;
+    }
+    .brand { font-weight: 650; font-size: 15px; color: var(--accent); text-decoration: none; white-space: nowrap; }
+    .navlinks { display: flex; align-items: center; gap: 2px; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+    .navlinks::-webkit-scrollbar { display: none; }
+    .navlinks a {
+      padding: 6px 10px; border-radius: 6px; font-size: 14px; color: var(--muted);
+      text-decoration: none; white-space: nowrap;
+    }
+    .navlinks a:hover { background: var(--bg-soft); color: var(--text); }
+    .navlinks a[aria-current="true"] { color: var(--text); font-weight: 600; }
+    .navlinks a.pdf { margin-left: 6px; border: 1px solid var(--line); color: var(--text); }
+    @media (max-width: 560px) { .brand { display: none; } .navlinks { margin-left: 0; } }
+
+    /* section rail on wide screens */
+    .rail {
+      display: none; position: fixed; top: 104px; width: 170px;
+      left: max(16px, calc((100vw - 1040px) / 2 - 196px));
+      border-left: 1px solid var(--line); padding-left: 14px;
+      font-family: var(--sans); opacity: 0; pointer-events: none; transition: opacity .3s ease;
+    }
+    .rail.shown { opacity: 1; pointer-events: auto; }
+    @media (min-width: 1440px) { .rail { display: block; } }
+    .rail a { position: relative; display: block; padding: 5px 0; font-size: 13px; line-height: 1.35; color: #6e7781; text-decoration: none; }
+    .rail a.sub { padding: 3px 0 3px 12px; font-size: 12.5px; color: #8c959f; }
+    .rail a:hover { color: var(--text); }
+    .rail a[aria-current="true"] { color: var(--text); }
+    .rail a[aria-current="true"]::before {
+      content: ""; position: absolute; left: -15px; top: 50%; width: 2px; height: 18px;
+      transform: translateY(-50%); background: var(--accent);
+    }
+
+    /* header */
     header { text-align: center; }
-    h1 {
-      font-size: clamp(1.6rem, 3.6vw, 2.4rem);
-      line-height: 1.25;
-      margin: 0 0 24px;
-      font-weight: 700;
-    }
+    h1 { font-size: clamp(1.75rem, 3.8vw, 2.55rem); line-height: 1.2; margin: 8px 0 24px; font-weight: 700; }
     .authors { font-size: 1.15rem; margin: 0 0 4px; }
     .authors span { white-space: nowrap; margin: 0 8px; }
     .affil { color: var(--muted); margin: 0; }
     .note { color: var(--muted); font-size: 0.9rem; margin: 4px 0 0; }
     .venue { color: var(--accent); font-size: 1.1rem; margin: 20px 0 0; }
     .venue-sub { color: var(--muted); margin: 2px 0 0; }
-    .links { margin: 24px 0 0; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .links { margin: 24px 0 0; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; font-family: var(--sans); }
     .btn {
-      display: inline-block;
-      padding: 8px 18px;
-      border-radius: 999px;
-      background: var(--text);
-      color: #fff;
-      text-decoration: none;
-      font-size: 0.95rem;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 18px; border-radius: 999px;
+      background: var(--text); color: #fff; text-decoration: none; font-size: 0.95rem;
     }
-    figure { margin: 48px 0 0; width: min(1200px, calc(100vw - 32px)); position: relative; left: 50%; transform: translateX(-50%); }
+    .btn.ghost { background: #fff; color: var(--text); border: 1px solid var(--line); }
+    .btn em { font-style: normal; font-size: 0.68rem; letter-spacing: .08em; padding: 1px 6px; border-radius: 999px; border: 1px solid rgba(255,255,255,.45); }
+
+    /* overview */
+    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 44px 0 0; }
+    .summary article {
+      border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; background: #fff;
+      box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04);
+    }
+    .label-caps {
+      font-family: var(--sans); font-size: 12px; font-weight: 600; letter-spacing: .1em;
+      text-transform: uppercase; color: var(--accent); margin: 0 0 8px;
+    }
+    .summary p { margin: 0; font-size: 16px; line-height: 1.55; color: #3d434b; }
+    @media (max-width: 760px) { .summary { grid-template-columns: 1fr; } }
+
+    figure { margin: 32px 0 0; }
+    figure.wide { width: min(1040px, calc(100vw - 32px)); position: relative; left: 50%; transform: translateX(-50%); }
     figure img { width: 100%; height: auto; display: block; border-radius: 6px; }
-    figcaption { color: var(--muted); font-size: 0.95rem; margin-top: 12px; }
-    h2 { font-size: 1.5rem; text-align: center; margin: 48px 0 16px; }
-    .abstract { text-align: justify; hyphens: auto; }
-    footer { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); }
+    figcaption { color: var(--muted); font-size: 0.95rem; line-height: 1.55; margin-top: 12px; }
+    figure.wide figcaption { max-width: 880px; margin-left: auto; margin-right: auto; padding: 0 8px; }
+
+    .band {
+      background: var(--band); border-block: 1px solid #e9e3f1;
+      margin: 56px calc(50% - 50vw) 0; padding: 40px 24px;
+    }
+    .band > .inner { max-width: 832px; margin: 0 auto; }
+    .band h2 { margin-top: 0; }
+
+    h2 { font-size: 1.85rem; line-height: 1.25; margin: 72px 0 16px; font-weight: 700; }
+    h3 { font-size: 1.4rem; line-height: 1.3; margin: 0 0 12px; font-weight: 700; }
+    h4 { font-size: 1.1rem; margin: 32px 0 8px; font-weight: 600; }
+    .abstract { text-align: justify; hyphens: auto; margin: 0; }
+    .lead { font-size: 1.05em; }
+
+    /* method */
+    .steps { list-style: none; padding: 0; margin: 24px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .steps li { border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; background: #fff; }
+    .steps .num {
+      display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+      background: var(--accent); color: #fff; font-family: var(--sans); font-size: 13px; font-weight: 600; margin-bottom: 8px;
+    }
+    .steps h4, .pair h4 { margin: 0 0 6px; font-size: 1.05rem; }
+    .steps p, .pair p { margin: 0; font-size: 16px; line-height: 1.55; color: #3d434b; }
+    @media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
+
+    .formulas { margin: 16px 0 0; padding: 14px 18px; background: var(--bg-soft); border-radius: 8px; display: grid; gap: 8px; }
+    .formula { display: grid; grid-template-columns: 220px 1fr; gap: 12px; align-items: baseline; }
+    .f-label { font-family: var(--sans); font-size: 13px; color: var(--muted); }
+    .f-expr { font-size: 1.08em; }
+    .f-note { font-family: var(--sans); font-size: 13px; color: var(--muted); margin: 4px 0 0; }
+    @media (max-width: 640px) { .formula { grid-template-columns: 1fr; gap: 0; } }
+    .ss { display: inline-flex; flex-direction: column; vertical-align: middle; font-size: .66em; line-height: 1.12; margin: 0 .12em 0 .04em; text-align: left; }
+    .ss sup, .ss sub { font-size: 1em; vertical-align: baseline; line-height: inherit; position: static; }
+
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 24px 0 0; }
+    .pair > div { border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
+    @media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
+
+    /* results */
+    .questions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0 0; }
+    .questions a {
+      display: block; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px;
+      text-decoration: none; color: var(--text); background: #fff; transition: border-color .15s;
+    }
+    .questions a:hover { border-color: #c9bedb; }
+    .questions p { margin: 0; font-size: 15.5px; line-height: 1.5; color: #3d434b; }
+    @media (max-width: 760px) { .questions { grid-template-columns: 1fr; } }
+
+    .finding { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--line); }
+    .eyebrow { font-family: var(--sans); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 6px; }
+    .aside { font-size: 15.5px; color: var(--muted); }
+    .answer { margin: 24px 0 0; padding: 14px 18px; border-left: 3px solid var(--accent); background: var(--band); border-radius: 0 8px 8px 0; }
+    .answer p { margin: 0; }
+
+    /* tables */
+    .data-table { width: 100%; border-collapse: collapse; font-family: var(--sans); font-size: 14px; font-variant-numeric: tabular-nums; }
+    .data-table th, .data-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+    .data-table th:first-child, .data-table td:first-child, .data-table .l { text-align: left; }
+    .data-table thead th { font-weight: 600; color: var(--c-ink2); font-size: 13px; border-bottom-color: var(--c-axis); }
+    .table-wrap { margin: 20px 0 0; overflow-x: auto; }
+    .table-cap { font-family: var(--sans); font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+    .compare td { text-align: left; line-height: 1.45; }
+    .compare td:first-child { color: var(--c-ink2); width: 24%; }
+    .compare th { text-align: left !important; }
+
+    /* charts */
+    .chart {
+      margin: 24px 0 0; padding: 18px 20px 14px; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--c-surface); font-family: var(--sans); color: var(--c-ink);
+    }
+    .chart-head { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+    .chart-title { font-size: 15px; font-weight: 600; margin: 0; line-height: 1.35; }
+    .chart-sub { font-size: 13px; color: var(--c-ink2); margin: 3px 0 0; line-height: 1.4; }
+    .seg-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+    .seg-label { font-size: 12px; color: var(--c-ink2); }
+    .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-soft); }
+    .seg button {
+      font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--c-ink2);
+      padding: 4px 10px; border-radius: 5px; cursor: pointer;
+    }
+    .seg button:hover { color: var(--c-ink); }
+    .seg button[aria-selected="true"] { background: #fff; color: var(--c-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, .06); }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--c-ink2); margin: 0 0 4px; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--mark); }
+    .legend i.rect { border-radius: 2px; }
+
+    .plot { --lw: var(--lw-d, 210px); --vw: 46px; --gap: 12px; position: relative; }
+    .rows { position: relative; padding-top: 22px; }
+    .layer { position: absolute; top: 0; bottom: 0; left: calc(var(--lw) + var(--gap)); right: calc(var(--vw) + var(--gap)); pointer-events: none; }
+    .gridline { position: absolute; top: 22px; bottom: 0; width: 0; border-left: 1px solid var(--c-grid); }
+    .refline { position: absolute; top: 18px; bottom: 0; width: 0; border-left: 1.5px dashed var(--c-ink2); }
+    .reflabel { position: absolute; top: 0; transform: translateX(-50%); font-size: 12px; color: var(--c-ink2); white-space: nowrap; }
+    .row { position: relative; display: grid; grid-template-columns: var(--lw) 1fr var(--vw); column-gap: var(--gap); align-items: center; min-height: 32px; }
+    .row-label { text-align: right; font-size: 13px; line-height: 1.25; padding: 3px 0; }
+    .row-label small { display: block; color: var(--c-ink2); font-size: 12px; }
+    .row.ours .row-label { font-weight: 600; }
+    .row.ours .row-label small { font-weight: 400; }
+    .group-row { display: grid; grid-template-columns: var(--lw) 1fr; column-gap: var(--gap); padding: 10px 0 2px; }
+    .group-row span { text-align: right; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--c-ink2); }
+    .track { position: relative; height: 32px; }
+    .track.guide::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid #f0f0f2; }
+    .dot {
+      position: absolute; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px;
+      border-radius: 50%; outline-offset: 0; transition: left .35s ease;
+    }
+    .dot::after {
+      content: ""; position: absolute; inset: 7px; border-radius: 50%;
+      background: var(--mark); box-shadow: 0 0 0 2px var(--c-surface); transition: inset .15s;
+    }
+    .dot:hover::after, .dot:focus-visible::after { inset: 5px; }
+    .bar {
+      position: absolute; left: 0; top: 50%; height: 14px; margin-top: -7px;
+      border-radius: 0 4px 4px 0; background: var(--mark); transition: width .35s ease, filter .15s;
+    }
+    .bar::before { content: ""; position: absolute; inset: -9px 0; }
+    .bar:hover, .bar:focus-visible { filter: brightness(1.12); }
+    .bar-val { position: absolute; top: 50%; transform: translateY(-50%); font-size: 13px; font-weight: 600; white-space: nowrap; transition: left .35s ease; font-variant-numeric: tabular-nums; }
+    .row-val { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+    .row.ours .row-val { font-weight: 600; }
+    .axis { position: relative; height: 22px; margin: 0 calc(var(--vw) + var(--gap)) 0 calc(var(--lw) + var(--gap)); border-top: 1px solid var(--c-axis); }
+    .tick { position: absolute; top: 4px; transform: translateX(-50%); font-size: 12px; color: var(--c-ink2); font-variant-numeric: tabular-nums; }
+    .axis-title { font-size: 12px; color: var(--c-ink2); text-align: center; margin: 4px calc(var(--vw) + var(--gap)) 0 calc(var(--lw) + var(--gap)); }
+    .chart-note { font-size: 12.5px; color: var(--c-ink2); margin: 10px 0 0; line-height: 1.45; }
+    .tableview { margin-top: 10px; }
+    .tableview summary { cursor: pointer; font-size: 12.5px; color: var(--c-ink2); }
+    .tableview .data-table { margin-top: 8px; font-size: 13px; }
+    .dot:focus-visible, .bar:focus-visible, .segbar div:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (max-width: 640px) {
+      .chart { padding: 14px 12px 12px; }
+      main { padding: 32px 16px 56px; }
+      .plot { --lw: 112px; --vw: 40px; --gap: 8px; }
+      .row-label { font-size: 12px; }
+    }
+
+    /* tooltip */
+    .tip {
+      position: fixed; z-index: 100; pointer-events: none; opacity: 0; transition: opacity .12s;
+      background: #fff; border: 1px solid rgba(11, 11, 11, .1); border-radius: 6px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, .1); padding: 6px 10px; max-width: 260px;
+      font-family: var(--sans); font-size: 12.5px; color: var(--c-ink2); line-height: 1.4;
+    }
+    .tip strong { display: block; font-size: 15px; color: var(--c-ink); font-variant-numeric: tabular-nums; }
+    .tip i { display: inline-block; width: 12px; height: 2px; margin-right: 6px; vertical-align: middle; background: var(--mark); }
+
+    /* stat tiles */
+    .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0 0; font-family: var(--sans); }
+    .tile { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+    .t-label { font-size: 13px; color: var(--c-ink2); margin: 0; }
+    .t-value { font-size: 28px; font-weight: 600; line-height: 1.2; margin: 4px 0 4px; color: var(--c-ink); }
+    .t-note { font-size: 12.5px; color: var(--c-ink2); margin: 0; line-height: 1.45; }
+    @media (max-width: 760px) { .tiles { grid-template-columns: 1fr; } }
+
+    /* segmented bar */
+    .segbar { display: flex; gap: 2px; height: 28px; margin-top: 6px; }
+    .segbar div {
+      display: flex; align-items: center; padding-left: 8px; border-radius: 4px;
+      font-size: 13px; font-weight: 600; color: #fff; background: var(--mark);
+    }
+    .segbar div.dark-ink { color: #0b0b0b; }
+    .segbar div:hover { filter: brightness(1.08); }
+    .seg-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; font-size: 13px; color: var(--c-ink2); }
+    .seg-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--mark); }
+
+    /* takeaways */
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0 0; }
+    .cards article { border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
+    .cards h3 { font-size: 1.08rem; margin: 0 0 6px; }
+    .cards p { margin: 0; font-size: 16px; line-height: 1.55; color: #3d434b; }
+    @media (max-width: 760px) { .cards { grid-template-columns: 1fr; } }
+
+    /* bibtex */
+    .bibtex { position: relative; }
+    .bibtex pre {
+      margin: 0; padding: 18px 20px; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 8px;
+      white-space: pre-wrap; padding-right: 84px; font-size: 13.5px; line-height: 1.55;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .copy {
+      position: absolute; top: 10px; right: 10px; font-family: var(--sans); font-size: 12.5px;
+      padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer;
+    }
+    .copy:hover { color: var(--text); }
+
+    footer { text-align: center; color: var(--muted); font-family: var(--sans); font-size: 0.85rem; margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .dot, .bar, .bar-val, .rail { transition: none; }
+    }
   </style>
 </head>
 <body>
+
+<nav class="topnav" aria-label="Page navigation">
+  <div class="topnav-inner">
+    <a class="brand" href="#top">Decomposing VAM Uncertainty</a>
+    <div class="navlinks" data-spy>
+      <a href="#overview">Overview</a>
+      <a href="#method">Method</a>
+      <a href="#results" data-also="r1 r2 r3 r4">Results</a>
+      <a href="#takeaways">Takeaways</a>
+      <a href="#bibtex">BibTeX</a>
+      <a class="pdf" href="static/pdfs/vam_uncertainty.pdf" target="_blank" rel="noopener">Paper PDF</a>
+    </div>
+  </div>
+</nav>
+
+<aside class="rail" data-spy aria-label="On this page">
+  <a href="#overview">Overview</a>
+  <a href="#abstract">Abstract</a>
+  <a href="#method">Method</a>
+  <a href="#results">Results</a>
+  <a class="sub" href="#r1">Which readout</a>
+  <a class="sub" href="#r2">Scenes, not moments</a>
+  <a class="sub" href="#r3">Supervised probes</a>
+  <a class="sub" href="#r4">Replanning</a>
+  <a href="#takeaways">Takeaways</a>
+  <a href="#bibtex">BibTeX</a>
+</aside>
+
 <main>
-  <header>
+  <header id="top">
     <h1>Decomposing VAM Uncertainty: Training-Free and Supervised Probes for Robot Failure Detection</h1>
     <p class="authors">
       <span>Liza Dahiya<sup>*</sup></span>
@@ -71,43 +362,763 @@
     <p class="venue"><strong>Oral</strong> at the Trustworthy Embodied Foundation Models Workshop, RSS 2026</p>
     <p class="venue-sub">Also accepted to the Rethinking Safety Workshop, RSS 2026</p>
     <div class="links">
-      <a class="btn" href="static/pdfs/vam_uncertainty.pdf" target="_blank" rel="noopener">Paper</a>
+      <a class="btn" href="static/pdfs/vam_uncertainty.pdf" target="_blank" rel="noopener">Paper <em>PDF</em></a>
+      <a class="btn ghost" href="#bibtex">BibTeX</a>
     </div>
   </header>
 
-  <figure>
-    <img src="static/images/teaser.png" alt="Overview: Cosmos Policy denoises 8 samples per query and we read their disagreement in the action and future-state latents before the last denoising step. Panels show (1) future-state disagreement separates RoboCasa drops at AUROC 0.73 while action disagreement is at chance, (2) the signal tracks hard scenes rather than failure moments, (3) supervised probes fail under LIBERO-Pro shift, and (4) gated replanning keeps success at 75.3% vs. 74.0%.">
-    <figcaption><strong>Denoising disagreement shows where a policy is likely to fail, not when.</strong>
-      Cosmos Policy denoises 8 samples per query, and we measure their disagreement in the action and
-      future-state latents before the last denoising step.</figcaption>
-  </figure>
+  <section id="overview">
+    <div class="summary">
+      <article>
+        <p class="label-caps">Problem</p>
+        <p>Video-action models (VAMs) predict robot actions and the future observations they should produce, but give no signal of when they will fail.</p>
+      </article>
+      <article>
+        <p class="label-caps">Approach</p>
+        <p>Denoise the same input from 8 random seeds and measure how much the samples disagree, separately for actions and predicted futures, and at two denoising stages. No training or labels.</p>
+      </article>
+      <article>
+        <p class="label-caps">Finding</p>
+        <p>Future-state disagreement read before the last step separates failures (AUROC 0.73), but it marks failure-prone scenes, not failure moments. Replanning on it keeps success but cannot raise it.</p>
+      </article>
+    </div>
 
-  <section>
-    <h2>Abstract</h2>
-    <p class="abstract">
-      Video-action models (VAMs) predict both robot actions and the future observations these actions
-      should produce, but they give no signal of when they will fail. Diffusion-based VAMs offer a
-      training-free signal: the disagreement among samples denoised from different random seeds. We
-      study what this disagreement tells us about failures in Cosmos Policy. We measure it separately
-      for actions and for predicted future states, and at two denoising stages, and we test it against
-      step-matched behavioral baselines, temporal controls, supervised latent probes, and a closed-loop
-      replanning study. We find four results. (1)&nbsp;The readout matters: future-state disagreement
-      read before the last denoising step separates RoboCasa object drops from successes at the same
-      step with AUROC 0.73 (95% CI [0.46,&nbsp;0.87] over scenes), while action disagreement is at
-      chance. (2)&nbsp;The signal identifies failure-prone scenes, not upcoming failures: moving or
-      removing the failure onset does not lower its AUROC, and 97% of the variance in its episode mean
-      lies between scenes. (3)&nbsp;Supervised probes show the opposite pattern: they are far more
-      accurate in distribution (AUROC up to 0.99), but under LIBERO-Pro perturbations they keep
-      predicting the success rate of their training data, while disagreement rises under a distractor.
-      (4)&nbsp;Replanning based on the signal keeps the policy's success rate (75.3% vs. 74.0% over 150
-      paired episodes), while replanning at every step loses eight points. It does not raise success,
-      because in hard states the policy's sampled actions usually all succeed or all fail. Denoising
-      disagreement therefore shows where a policy is likely to fail, not when, and fixing these
-      failures requires help from outside the policy rather than re-sampling the same policy.
+    <figure class="wide">
+      <img src="static/images/teaser.png" alt="Overview: Cosmos Policy denoises 8 samples per query and we read their disagreement in the action and future-state latents before the last denoising step. Panels show (1) future-state disagreement separates RoboCasa drops at AUROC 0.73 while action disagreement is at chance, (2) the signal tracks hard scenes rather than failure moments, (3) supervised probes fail under LIBERO-Pro shift, and (4) gated replanning keeps success at 75.3% vs. 74.0%.">
+      <figcaption><strong>Denoising disagreement shows where a policy is likely to fail, not when.</strong>
+        Cosmos Policy denoises 8 samples per query, and we measure their disagreement in the action and
+        future-state latents before the last denoising step. The four panels preview the four findings below.</figcaption>
+    </figure>
+  </section>
+
+  <section id="abstract" class="band">
+    <div class="inner">
+      <h2>Abstract</h2>
+      <p class="abstract">
+        Video-action models (VAMs) predict both robot actions and the future observations these actions
+        should produce, but they give no signal of when they will fail. Diffusion-based VAMs offer a
+        training-free signal: the disagreement among samples denoised from different random seeds. We
+        study what this disagreement tells us about failures in Cosmos Policy. We measure it separately
+        for actions and for predicted future states, and at two denoising stages, and we test it against
+        step-matched behavioral baselines, temporal controls, supervised latent probes, and a closed-loop
+        replanning study. We find four results. (1)&nbsp;The readout matters: future-state disagreement
+        read before the last denoising step separates RoboCasa object drops from successes at the same
+        step with AUROC 0.73 (95% CI [0.46,&nbsp;0.87] over scenes), while action disagreement is at
+        chance. (2)&nbsp;The signal identifies failure-prone scenes, not upcoming failures: moving or
+        removing the failure onset does not lower its AUROC, and 97% of the variance in its episode mean
+        lies between scenes. (3)&nbsp;Supervised probes show the opposite pattern: they are far more
+        accurate in distribution (AUROC up to 0.99), but under LIBERO-Pro perturbations they keep
+        predicting the success rate of their training data, while disagreement rises under a distractor.
+        (4)&nbsp;Replanning based on the signal keeps the policy's success rate (75.3% vs. 74.0% over 150
+        paired episodes), while replanning at every step loses eight points. It does not raise success,
+        because in hard states the policy's sampled actions usually all succeed or all fail. Denoising
+        disagreement therefore shows where a policy is likely to fail, not when, and fixing these
+        failures requires help from outside the policy rather than re-sampling the same policy.
+      </p>
+    </div>
+  </section>
+
+  <section id="method">
+    <h2>Method</h2>
+    <p class="lead">
+      Cosmos Policy is a joint VAM. From multi-view images, proprioception, and a language instruction, it
+      denoises one latent that holds an action chunk, the predicted future observations, and a value
+      estimate, in 5 deterministic solver steps. The only randomness is the starting noise, so different
+      seeds give different samples. How much they disagree is the uncertainty signal we study.
     </p>
+
+    <ol class="steps">
+      <li>
+        <span class="num">1</span>
+        <h4>Sample</h4>
+        <p>Denoise the same input from <em>N</em>&nbsp;=&nbsp;8 independent noise seeds. The seeds form an ensemble with no retraining, labels, or extra networks.</p>
+      </li>
+      <li>
+        <span class="num">2</span>
+        <h4>Measure by modality</h4>
+        <p>Take the mean pairwise cosine distance between the 8 latents, separately for the action latent and the future-state latent.</p>
+      </li>
+      <li>
+        <span class="num">3</span>
+        <h4>Read out by stage</h4>
+        <p>Read it before the last denoising step, where the samples still differ in what the model has not decided, or at the clean output.</p>
+      </li>
+    </ol>
+
+    <div class="formulas" role="group" aria-label="Uncertainty scores">
+      <div class="formula">
+        <span class="f-label">Disagreement at noise level τ</span>
+        <span class="f-expr"><i>γ</i><span class="ss"><sup>(m)</sup><sub>τ</sub></span> = mean<sub><i>i</i>&lt;<i>j</i></sub>&nbsp;[&nbsp;1 − cos(<b>f</b><span class="ss"><sup>(i)</sup><sub>τ,m</sub></span>,&nbsp;<b>f</b><span class="ss"><sup>(j)</sup><sub>τ,m</sub></span>)&nbsp;]</span>
+      </div>
+      <div class="formula">
+        <span class="f-label">Pre-final readout (main score)</span>
+        <span class="f-expr"><i>U</i><span class="ss"><sup>pre</sup><sub>m</sub></span> = log<sub>10</sub>&nbsp;<i>γ</i><span class="ss"><sup>(m)</sup><sub>1</sub></span></span>
+      </div>
+      <div class="formula">
+        <span class="f-label">Clean-output readout</span>
+        <span class="f-expr"><i>U</i><span class="ss"><sup>conv</sup><sub>m</sub></span> = <i>γ</i><span class="ss"><sup>(m)</sup><sub>0</sub></span>&nbsp;/&nbsp;<i>γ</i><span class="ss"><sup>(m)</sup><sub>T</sub></span></span>
+      </div>
+      <p class="f-note"><b>f</b> is the spatially averaged latent of one sample; <i>m</i> is the action or the future-state latent; τ&nbsp;=&nbsp;1 is the input to the last step. The clean-output ratio is the fraction of the initial spread left after denoising, typically 10<sup>−6</sup> to 10<sup>−3</sup>.</p>
+    </div>
+
+    <div class="pair">
+      <div>
+        <p class="label-caps">Supervised baseline</p>
+        <h4>Latent probe</h4>
+        <p>A small classifier in the style of C<sup>3</sup> maps one VAM latent (future state, action, or both, plus query time) to the probability that the rollout succeeds, trained with the Brier loss. It shows how much a monitor gains from success labels.</p>
+      </div>
+      <div>
+        <p class="label-caps">Closed loop</p>
+        <h4>Uncertainty-gated replanning</h4>
+        <p>The policy executes 16 actions per chunk. When future-state disagreement exceeds a threshold θ, it executes only the first 8 and queries again. θ is the 90th percentile on nominal rollouts and stays fixed under perturbation, so the gate needs no labels.</p>
+      </div>
+    </div>
+
+    <h4>Evaluation: compare failures and successes at the same step</h4>
+    <p>
+      Failed episodes run longer, so episode length alone predicts failure (AUROC 0.991 on LIBERO-Spatial),
+      and any score pooled over whole episodes inherits this. We therefore match steps: positives are
+      queries in the <em>k</em> steps before the failure onset, and negatives are queries from successful
+      episodes at the same step index, for <em>k</em>&nbsp;=&nbsp;1, 3, 5, and 10. On RoboCasa our main failure is the
+      <em>drop</em>: the object falls after a confirmed grasp, about 0.4&nbsp;m within one policy step.
+    </p>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>Benchmark</th><th class="l">Condition</th><th>Episodes</th><th>Success rate</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>LIBERO-Spatial</td><td class="l">Nominal</td><td>100</td><td>99%</td></tr>
+          <tr><td></td><td class="l">+ mug distractor</td><td>100</td><td>41%</td></tr>
+          <tr><td></td><td class="l">+ 4 other distractors</td><td>400</td><td>87–94%</td></tr>
+          <tr><td></td><td class="l">+ mug, replanning study</td><td>3 × 150</td><td>66–75%</td></tr>
+          <tr><td>RoboCasa pick-and-place</td><td class="l">8 tasks, 41 scenes</td><td>200</td><td>31.5%</td></tr>
+        </tbody>
+      </table>
+      <p class="table-cap">Evaluation data. All uncertainty scores use Cosmos Policy with 8 denoising samples per query. Distractors come from LIBERO-Pro.</p>
+    </div>
+
+    <figure class="wide">
+      <img src="static/images/example_rollout.png" alt="Six time steps of LIBERO-Spatial Task 8, each showing the camera frame of a failed rollout with the mug distractor and a successful rollout without it, with plots of future-state and action disagreement over policy queries. Future-state disagreement in the mug rollout stays above the successful rollout from the second query on; action disagreement spikes only at query 7.">
+      <figcaption><strong>Per-query disagreement in a failed and a successful rollout.</strong>
+        LIBERO-Spatial Task 8 (“pick up the black bowl next to the plate”) with the mug distractor (red, failure) and
+        without it (green, success). Each panel shows the camera frame at one query and the future-state (“state”) and
+        action disagreement up to that query, measured by the clean-output ratio. In the mug rollout, future-state
+        disagreement is above the nominal rollout from the second query on, while action disagreement spikes only at query 7.</figcaption>
+    </figure>
+  </section>
+
+  <section id="results">
+    <h2>Results</h2>
+    <p>We ask three questions of the training-free score, and ask the first two of a supervised probe as well, to see what success labels add.</p>
+    <div class="questions">
+      <a href="#r1">
+        <p class="label-caps">Q1 · Discrimination</p>
+        <p>At the same point in an episode, does the score separate failures from successes, and does it beat the robot's observable behavior?</p>
+      </a>
+      <a href="#r2">
+        <p class="label-caps">Q2 · Event specificity</p>
+        <p>Does the separation depend on when the failure happens, or on which scenes are failure-prone?</p>
+      </a>
+      <a href="#r4">
+        <p class="label-caps">Q3 · Control utility</p>
+        <p>If the robot replans based on the score, does its success rate change?</p>
+      </a>
+    </div>
+
+    <!-- Finding 1 -->
+    <section id="r1" class="finding">
+      <p class="eyebrow">Finding 1 · Q1 Discrimination</p>
+      <h3>The readout matters: future-state disagreement before the last step</h3>
+      <p>
+        Of six readouts, future-state disagreement read before the last denoising step separates RoboCasa
+        drops best at every window, rising from AUROC 0.685 at <em>k</em>&nbsp;=&nbsp;1 to 0.734 at <em>k</em>&nbsp;=&nbsp;10.
+        Action disagreement is at chance at both stages. Readouts at the clean output are weaker: in the last
+        step the samples nearly collapse, and the differences that remain say little about the outcome.
+      </p>
+      <figure class="chart" id="chart-readout"></figure>
+
+      <p style="margin-top:28px">
+        It also beats the robot's observable behavior. We give each behavioral feature whichever direction
+        scores higher in each cell, which favors the features, while disagreement keeps a fixed direction
+        (higher means riskier). Future-state disagreement is highest in three of four cells, including both
+        drop cells. Only on all failures at <em>k</em>&nbsp;=&nbsp;1 do kinematic features score higher.
+      </p>
+      <figure class="chart" id="chart-behavior"></figure>
+      <p class="aside" style="margin-top:16px">
+        The drop result rests on few scenes. At <em>k</em>&nbsp;=&nbsp;5 its 95% CI is [0.46,&nbsp;0.87] when we
+        resample scenes, because the 24 drops come from about 8 of the 41 scene configurations. On all 122
+        failures the AUROC is 0.677 (episode-level CI [0.60,&nbsp;0.76]).
+      </p>
+    </section>
+
+    <!-- Finding 2 -->
+    <section id="r2" class="finding">
+      <p class="eyebrow">Finding 2 · Q2 Event specificity</p>
+      <h3>The signal marks failure-prone scenes, not failure moments</h3>
+      <p>
+        If disagreement anticipated drops, its AUROC would depend on where the positive window sits relative
+        to the drop. It does not. Future-state disagreement is higher in drop episodes throughout the 20 steps
+        around the onset, and it does not change when the object falls.
+      </p>
+      <figure>
+        <img src="static/images/onset_aligned.png" alt="Three line plots aligned at the drop onset, from 10 steps before to 10 after. (a) Future-state disagreement is higher for drops than for step-matched successes across the whole window and does not change at onset. (b) Action disagreement overlaps between drops and successes. (c) Object height rises to about 1.45 m and falls by about 0.4 m at onset.">
+        <figcaption><strong>Onset-aligned dynamics on RoboCasa drops</strong> (24 drops, 63 step-matched successes).
+          Lines are per-step medians; shading is the interquartile range. (a) Future-state disagreement is higher in
+          drop episodes throughout the window. (b) Action disagreement does not consistently separate the cohorts.
+          (c) The object falls by about 0.4&nbsp;m at onset.</figcaption>
+      </figure>
+
+      <figure class="chart" id="chart-temporal"></figure>
+
+      <div class="tiles">
+        <div class="tile">
+          <p class="t-label">Variance between scenes</p>
+          <p class="t-value">97.0%</p>
+          <p class="t-note">of the variance in the episode-mean score lies between scene configurations.</p>
+        </div>
+        <div class="tile">
+          <p class="t-label">Gain over a scene-aware model</p>
+          <p class="t-value">≤ 0.046</p>
+          <p class="t-note">change in AUROC when added to a model of task, step, and kinematics trained on failure labels. All four 95% CIs include zero.</p>
+        </div>
+        <div class="tile">
+          <p class="t-label">Correlation with prediction error</p>
+          <p class="t-value">0.024</p>
+          <p class="t-note">Spearman ρ with the CLIP distance between predicted and observed images within episodes (0.200 across episodes).</p>
+        </div>
+      </div>
+
+      <div class="answer">
+        <p>The scene sets the level of the score for the whole episode. Our hypothesis: the future-state latent
+          describes the whole predicted scene, so in an unfamiliar or cluttered scene the samples disagree about
+          many parts of it at every step, not only about the part that is about to go wrong.</p>
+      </div>
+    </section>
+
+    <!-- Finding 3 -->
+    <section id="r3" class="finding">
+      <p class="eyebrow">Finding 3 · Supervised probes, Q1 and Q2</p>
+      <h3>Supervised probes fail in the opposite way</h3>
+      <p>
+        With success labels, probes are far more accurate in distribution: AUROC 0.971–0.991 on held-out
+        LIBERO queries and 0.906–0.920 on RoboCasa, against 0.73 for disagreement (the probe numbers are not
+        step-matched). Zero-shot under LIBERO-Pro perturbations, they keep predicting the success rate of their
+        training data, 96.3%, and their pooled Brier score is worse than always predicting 0.5.
+      </p>
+      <figure class="chart" id="chart-probe"></figure>
+      <p style="margin-top:24px">
+        Under position swaps the best probe is 42.7% accurate, while always predicting failure would be 97.2%.
+        Within a task the probes still rank failures (AUROC 0.61–0.81): what fails is the level of the
+        prediction, not the ranking. Future-state probes rank best in distribution, and the action probe is
+        best under perturbation.
+      </p>
+
+      <div class="table-wrap">
+        <table class="data-table compare">
+          <thead>
+            <tr><th></th><th>Denoising disagreement</th><th>Supervised probe</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Labels needed</td><td>None</td><td>Rollouts from the deployment setting</td></tr>
+            <tr><td>Ranking in distribution</td><td>AUROC 0.73 (drops, step-matched)</td><td>AUROC 0.91–0.99 (not step-matched)</td></tr>
+            <tr><td>Information within a scene</td><td>Little: 97% of variance lies between scenes</td><td>Some: per-task AUROC 0.61–0.81 under perturbation</td></tr>
+            <tr><td>Under perturbation</td><td>Rises: the gate fires 3.8× more often</td><td>Keeps the training success rate: Brier 0.48–0.54</td></tr>
+            <tr><td>Best latent</td><td>Future state</td><td>Future state in distribution; action under perturbation</td></tr>
+          </tbody>
+        </table>
+        <p class="table-cap">The two monitors side by side. Numbers come from different models and data, so this is not a head-to-head comparison.</p>
+      </div>
+    </section>
+
+    <!-- Finding 4 -->
+    <section id="r4" class="finding">
+      <p class="eyebrow">Finding 4 · Q3 Control utility</p>
+      <h3>Replanning on the signal keeps success but cannot raise it</h3>
+      <p>
+        On LIBERO-Spatial with the mug distractor, we compare the gated policy with the unmodified policy, which
+        executes all 16 actions, and with a policy that shortens every chunk to 8. Each runs 10 tasks × 15
+        episodes with matched initial states and seeds.
+      </p>
+      <figure class="chart" id="chart-replan"></figure>
+
+      <div class="tiles">
+        <div class="tile">
+          <p class="t-label">Gate selectivity</p>
+          <p class="t-value">3.8×</p>
+          <p class="t-note">more chunks shortened with the mug (33.5%) than in nominal scenes (8.8%), with no re-tuning.</p>
+        </div>
+        <div class="tile">
+          <p class="t-label">Gated vs. fixed-16</p>
+          <p class="t-value">+1.3 pts</p>
+          <p class="t-note">95% CI [−4.0, +6.7]: rules out a loss of more than 4 points. Both succeed in 30/30 nominal episodes.</p>
+        </div>
+        <div class="tile">
+          <p class="t-label">Gated vs. fixed-8</p>
+          <p class="t-value">+9.3 pts</p>
+          <p class="t-note">95% CI [+2.7, +16.0], sign test p&nbsp;=&nbsp;0.009. Shortening every chunk is not safe.</p>
+        </div>
+      </div>
+
+      <h4>Why replanning cannot recover these failures</h4>
+      <p>
+        Replanning helps only if the policy can then produce a successful action. At 10 states in mug rollouts
+        where the action samples first split into distinct modes, we saved the simulator state and executed
+        the medoid of every mode with matched seeds.
+      </p>
+      <figure class="chart" id="chart-branch">
+        <div class="chart-head"><div>
+          <p class="chart-title" id="branch-title">Outcome when executing every action mode from the same state</p>
+          <p class="chart-sub">10 branching states, LIBERO-Spatial with the mug</p>
+        </div></div>
+        <div class="segbar" role="group" aria-labelledby="branch-title">
+          <div tabindex="0" style="flex:6; --mark: var(--c-fail)" data-tip-value="6 of 10 states" data-tip-name="No mode succeeds" aria-label="No mode succeeds: 6 of 10 states">6</div>
+          <div tabindex="0" style="flex:2; --mark: var(--c-succ)" data-tip-value="2 of 10 states" data-tip-name="Every mode succeeds" aria-label="Every mode succeeds: 2 of 10 states">2</div>
+          <div tabindex="0" class="dark-ink" style="flex:2; --mark: var(--c-other)" data-tip-value="2 of 10 states" data-tip-name="The choice of mode matters" aria-label="The choice of mode matters: 2 of 10 states">2</div>
+        </div>
+        <div class="seg-legend">
+          <span><i style="--mark: var(--c-fail)"></i>No mode succeeds</span>
+          <span><i style="--mark: var(--c-succ)"></i>Every mode succeeds</span>
+          <span><i style="--mark: var(--c-other)"></i>The choice of mode matters</span>
+        </div>
+      </figure>
+      <p style="margin-top:20px">
+        Choosing among samples did not help either. In a 30-episode pilot on the three hardest tasks, picking
+        the sample by the value head or by agreement with the average predicted future gave 46.7% and 50.0%
+        success, against 50.0% for the default sample.
+      </p>
+      <div class="answer">
+        <p>In hard states the policy's samples usually all succeed or all fail. Neither replanning earlier nor
+          picking another sample recovers these failures. Recovering them needs help from outside the policy,
+          such as a human or a fallback policy, and a scene-level flag is a natural trigger for that help.</p>
+      </div>
+    </section>
+  </section>
+
+  <section id="takeaways">
+    <h2>Takeaways</h2>
+    <div class="cards">
+      <article>
+        <h3>Use disagreement to flag hard scenes</h3>
+        <p>It tells the robot, without labels, which scenes are likely to cause failures. A robot in a flagged scene can ask a human to watch, slow down, switch to a more conservative policy, or log the scene for data collection. None of these needs exact timing.</p>
+      </article>
+      <article>
+        <h3>Action disagreement measures ways, not risk</h3>
+        <p>When the action samples split into distinct modes, the modes usually lead to the same outcome. Action spread mostly reflects how many ways the policy can do the task, not whether it will succeed.</p>
+      </article>
+      <article>
+        <h3>The two monitors fail in opposite ways</h3>
+        <p>Disagreement follows how hard the scene is but says little within it; a probe ranks well within a task but its level reflects its training scenes. Our hypothesis is that they can be combined, which we leave to future work.</p>
+      </article>
+      <article>
+        <h3>Test monitors with matched steps</h3>
+        <p>Failed episodes are longer and happen in harder scenes. Without step matching, temporal controls, and behavioral baselines, a scene-level signal looks like an early warning.</p>
+      </article>
+    </div>
+    <p class="aside" style="margin-top:20px">
+      <strong>Limitations.</strong> All training-free results use one model, Cosmos Policy, and all experiments are
+      in simulation. The RoboCasa drops come from about 8 of 41 scene configurations, which limits every
+      scene-level estimate. We did not run a control that shortens the same fraction of chunks at random; the
+      branching analysis covers 10 states and the sample-selection pilot 30 episodes.
+    </p>
+  </section>
+
+  <section id="bibtex">
+    <h2>BibTeX</h2>
+    <div class="bibtex">
+      <pre id="bibtex-text">@inproceedings{dahiya2026decomposing,
+  title     = {Decomposing {VAM} Uncertainty: Training-Free and Supervised Probes for Robot Failure Detection},
+  author    = {Dahiya, Liza and Xiong, Ziyin and Kumar, Naman and Bajcsy, Andrea},
+  booktitle = {RSS 2026 Workshop on Trustworthy Embodied Foundation Models},
+  year      = {2026}
+}</pre>
+      <button class="copy" type="button" data-copy="bibtex-text">Copy</button>
+    </div>
   </section>
 
   <footer>Robotics Institute, Carnegie Mellon University</footer>
 </main>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+(() => {
+  /* ---------- tooltip ---------- */
+  const tip = document.getElementById('tip');
+  const hideTip = () => { tip.style.opacity = 0; };
+  function showTip(target, value, name, extra, color) {
+    tip.replaceChildren();
+    const v = document.createElement('strong');
+    v.textContent = value;
+    const line = document.createElement('div');
+    if (color) {
+      const key = document.createElement('i');
+      key.style.setProperty('--mark', color);
+      line.append(key);
+    }
+    line.append(document.createTextNode(name));
+    tip.append(v, line);
+    if (extra) {
+      const x = document.createElement('div');
+      x.textContent = extra;
+      tip.append(x);
+    }
+    tip.style.opacity = 1;
+    const r = target.getBoundingClientRect();
+    const t = tip.getBoundingClientRect();
+    const x = Math.max(8, Math.min(r.left + r.width / 2 - t.width / 2, innerWidth - t.width - 8));
+    let y = r.top - t.height - 8;
+    if (y < 64) y = r.bottom + 8;
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+  }
+  function bindTip(node, content) {
+    const on = () => showTip(node, ...content());
+    node.addEventListener('pointerenter', on);
+    node.addEventListener('focus', on);
+    node.addEventListener('pointerleave', hideTip);
+    node.addEventListener('blur', hideTip);
+  }
+  addEventListener('scroll', hideTip, { passive: true });
+
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const FS = 'var(--c-fs)', OTHER = 'var(--c-other)', PROBE = 'var(--c-probe)';
+  const auroc = v => v.toFixed(3);
+
+  /* ---------- chart builder: horizontal dot plot or bar chart ---------- */
+  function buildChart(fig, cfg) {
+    const tabs = cfg.tabs || [{ key: 'all', label: '' }];
+    let current = cfg.def || tabs[0].key;
+    const [lo, hi] = cfg.domain;
+    const frac = v => ((v - lo) / (hi - lo)) * 100;
+    const get = (row, tab, s) => (typeof row.v[tab] === 'number' ? row.v[tab] : row.v[tab][s]);
+    const tabLabel = () => (tabs.find(t => t.key === current) || {}).label;
+
+    // header
+    const head = el('div', 'chart-head');
+    const titles = el('div');
+    const title = el('p', 'chart-title', cfg.title);
+    title.id = fig.id + '-title';
+    fig.setAttribute('aria-labelledby', title.id);
+    titles.append(title);
+    if (cfg.sub) titles.append(el('p', 'chart-sub', cfg.sub));
+    head.append(titles);
+    const buttons = [];
+    if (tabs.length > 1) {
+      const wrap = el('div', 'seg-wrap');
+      if (cfg.tabsLabel) wrap.append(el('span', 'seg-label', cfg.tabsLabel));
+      const seg = el('div', 'seg');
+      seg.setAttribute('role', 'tablist');
+      seg.setAttribute('aria-label', cfg.tabsLabel || 'View');
+      tabs.forEach(t => {
+        const b = el('button', null, t.label);
+        b.type = 'button';
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(t.key === current));
+        b.addEventListener('click', () => {
+          current = t.key;
+          buttons.forEach(x => x.setAttribute('aria-selected', String(x === b)));
+          update();
+        });
+        buttons.push(b);
+        seg.append(b);
+      });
+      wrap.append(seg);
+      head.append(wrap);
+    }
+    fig.append(head);
+
+    // legend (two or more series)
+    if (cfg.series.length > 1) {
+      const lg = el('div', 'legend');
+      cfg.series.forEach(s => {
+        const item = el('span');
+        const key = el('i');
+        key.style.setProperty('--mark', s.color);
+        item.append(key, document.createTextNode(s.name));
+        lg.append(item);
+      });
+      fig.append(lg);
+    }
+
+    // plot
+    const plot = el('div', 'plot');
+    if (cfg.lw) plot.style.setProperty('--lw-d', cfg.lw);
+    if (!cfg.valueSeries) plot.style.setProperty('--vw', '0px');
+    const rows = el('div', 'rows');
+    const layer = el('div', 'layer');
+    cfg.ticks.forEach(t => {
+      const g = el('div', 'gridline');
+      g.style.left = frac(t) + '%';
+      layer.append(g);
+    });
+    if (cfg.ref) {
+      const line = el('div', 'refline');
+      line.style.left = frac(cfg.ref.v) + '%';
+      const lab = el('div', 'reflabel', cfg.ref.label);
+      lab.style.left = frac(cfg.ref.v) + '%';
+      layer.append(line, lab);
+    }
+    rows.append(layer);
+
+    const marks = [];
+    let lastGroup = null;
+    cfg.rows.forEach(row => {
+      if (row.group && row.group !== lastGroup) {
+        const g = el('div', 'group-row');
+        g.append(el('span', null, row.group));
+        rows.append(g);
+        lastGroup = row.group;
+      }
+      const r = el('div', 'row' + (row.ours ? ' ours' : ''));
+      const lab = el('div', 'row-label', row.label);
+      if (row.sub) lab.append(el('small', null, row.sub));
+      const track = el('div', 'track' + (cfg.kind === 'dot' ? ' guide' : ''));
+      const val = el('div', 'row-val');
+      cfg.series.forEach(s => {
+        const color = s.color === 'emph' ? (row.ours ? FS : OTHER) : s.color;
+        const m = el('span', cfg.kind === 'bar' ? 'bar' : 'dot');
+        m.tabIndex = 0;
+        m.setAttribute('role', 'img');
+        m.style.setProperty('--mark', color);
+        track.append(m);
+        let tipLabel = null;
+        if (cfg.kind === 'bar') {
+          tipLabel = el('span', 'bar-val');
+          track.append(tipLabel);
+        }
+        marks.push({ row, s, m, tipLabel });
+        bindTip(m, () => {
+          const v = cfg.fmt(get(row, current, s.key));
+          const name = cfg.series.length > 1 ? s.name : row.label;
+          const extra = [cfg.series.length > 1 ? row.label : null, tabs.length > 1 ? tabLabel() : null, row.tip]
+            .filter(Boolean).join(' · ');
+          return [v, name, extra, color];
+        });
+      });
+      r.append(lab, track, val);
+      rows.append(r);
+      row._val = val;
+    });
+    plot.append(rows);
+
+    const axis = el('div', 'axis');
+    cfg.ticks.forEach(t => {
+      const tk = el('span', 'tick', cfg.tickFmt ? cfg.tickFmt(t) : String(t));
+      tk.style.left = frac(t) + '%';
+      axis.append(tk);
+    });
+    plot.append(axis);
+    if (cfg.axisTitle) plot.append(el('p', 'axis-title', cfg.axisTitle));
+    fig.append(plot);
+    if (cfg.note) fig.append(el('p', 'chart-note', cfg.note));
+
+    // table view: every value, every tab
+    const det = el('details', 'tableview');
+    det.append(el('summary', null, 'Show data table'));
+    const table = el('table', 'data-table');
+    const thead = el('thead');
+    const hr = el('tr');
+    hr.append(el('th', null, cfg.rowHeader || ''));
+    const cols = [];
+    tabs.forEach(t => cfg.series.forEach(s => {
+      const label = [tabs.length > 1 ? t.label : null, cfg.series.length > 1 ? s.name : null]
+        .filter(Boolean).join(' · ') || cfg.valueHeader || 'Value';
+      hr.append(el('th', null, label));
+      cols.push([t.key, s.key]);
+    }));
+    thead.append(hr);
+    const tbody = el('tbody');
+    cfg.rows.forEach(row => {
+      const tr = el('tr');
+      tr.append(el('td', null, row.label + (row.sub ? ' (' + row.sub + ')' : '')));
+      cols.forEach(([t, s]) => tr.append(el('td', null, cfg.fmt(get(row, t, s)))));
+      tbody.append(tr);
+    });
+    table.append(thead, tbody);
+    det.append(table);
+    fig.append(det);
+
+    function update() {
+      marks.forEach(({ row, s, m, tipLabel }) => {
+        const v = get(row, current, s.key);
+        const f = frac(v);
+        if (cfg.kind === 'bar') {
+          m.style.width = f + '%';
+          tipLabel.style.left = `calc(${f}% + 6px)`;
+          tipLabel.textContent = cfg.fmt(v);
+        } else {
+          m.style.left = f + '%';
+        }
+        m.setAttribute('aria-label', `${row.label}${cfg.series.length > 1 ? ', ' + s.name : ''}: ${cfg.fmt(v)}`);
+      });
+      if (cfg.valueSeries) cfg.rows.forEach(row => { row._val.textContent = cfg.fmt(get(row, current, cfg.valueSeries)); });
+    }
+    update();
+  }
+
+  /* ---------- data (from the paper's tables) ---------- */
+  const kTabs = [
+    { key: 'k1', label: 'k = 1' }, { key: 'k3', label: 'k = 3' },
+    { key: 'k5', label: 'k = 5' }, { key: 'k10', label: 'k = 10' },
+  ];
+  const kv = (a, b, c, d) => ({ k1: a, k3: b, k5: c, k10: d });
+
+  // Table III: channel and readout-stage ablation, RoboCasa drops
+  buildChart(document.getElementById('chart-readout'), {
+    kind: 'dot',
+    title: 'Which readout separates drops?',
+    sub: 'Step-matched AUROC on RoboCasa drops, by latent and denoising stage',
+    tabs: kTabs, def: 'k5', tabsLabel: 'Steps before the drop',
+    domain: [0.4, 0.8], ticks: [0.4, 0.5, 0.6, 0.7, 0.8], tickFmt: t => t.toFixed(1),
+    ref: { v: 0.5, label: 'chance 0.5' },
+    series: [{ key: 'v', name: 'AUROC', color: 'emph' }], valueSeries: 'v',
+    fmt: auroc, axisTitle: 'AUROC', rowHeader: 'Readout',
+    rows: [
+      { label: 'Future state, pre-final', sub: 'our monitoring score', ours: true, group: 'Before the last step', v: kv(0.685, 0.706, 0.726, 0.734) },
+      { label: 'Action, pre-final', group: 'Before the last step', v: kv(0.514, 0.468, 0.465, 0.565) },
+      { label: 'Value, final', group: 'At the clean output', v: kv(0.520, 0.616, 0.667, 0.590) },
+      { label: 'Future state, final', group: 'At the clean output', v: kv(0.594, 0.606, 0.565, 0.508) },
+      { label: 'All latents, final', group: 'At the clean output', v: kv(0.627, 0.627, 0.571, 0.504) },
+      { label: 'Action, final', group: 'At the clean output', v: kv(0.549, 0.529, 0.519, 0.556) },
+    ],
+  });
+
+  // Table II: step-matched failure discrimination vs. behavioral features
+  const cellTabs = [
+    { key: 'a1', label: 'All failures, k = 1' }, { key: 'a5', label: 'All failures, k = 5' },
+    { key: 'd1', label: 'Drops, k = 1' }, { key: 'd5', label: 'Drops, k = 5' },
+  ];
+  const cv = (a, b, c, d) => ({ a1: a, a5: b, d1: c, d5: d });
+  const flips = 'Best direction changes across cells';
+  buildChart(document.getElementById('chart-behavior'), {
+    kind: 'dot',
+    title: 'Disagreement vs. the robot\u2019s observable behavior',
+    sub: 'Step-matched AUROC on RoboCasa; 122 failures (24 drops) and 63 successes',
+    tabs: cellTabs, def: 'd5', tabsLabel: 'Failures and window',
+    domain: [0.4, 0.8], ticks: [0.4, 0.5, 0.6, 0.7, 0.8], tickFmt: t => t.toFixed(1),
+    ref: { v: 0.5, label: 'chance 0.5' },
+    series: [{ key: 'v', name: 'AUROC', color: 'emph' }], valueSeries: 'v',
+    fmt: auroc, axisTitle: 'AUROC', rowHeader: 'Feature',
+    note: '* Best direction changes across cells. Behavioral features use whichever direction gives the higher AUROC in each cell, so their values are upper bounds a fixed alarm rule cannot reach.',
+    rows: [
+      { label: 'Future-state disagreement', sub: 'ours, fixed direction', ours: true, group: 'Denoising disagreement', v: cv(0.680, 0.677, 0.685, 0.726) },
+      { label: 'Action disagreement*', group: 'Denoising disagreement', tip: flips, v: cv(0.651, 0.566, 0.514, 0.535) },
+      { label: 'Action norm*', group: 'Behavioral features', tip: flips, v: cv(0.795, 0.643, 0.545, 0.531) },
+      { label: 'Action norm (max)*', group: 'Behavioral features', tip: flips, v: cv(0.590, 0.574, 0.582, 0.538) },
+      { label: 'Action chunk std.*', group: 'Behavioral features', tip: flips, v: cv(0.683, 0.578, 0.573, 0.518) },
+      { label: 'Mean \u0394z*', group: 'Behavioral features', tip: flips, v: cv(0.727, 0.608, 0.610, 0.623) },
+      { label: 'Mean \u0394x*', group: 'Behavioral features', tip: flips, v: cv(0.627, 0.528, 0.560, 0.587) },
+      { label: 'EEF speed*', group: 'Behavioral features', tip: flips, v: cv(0.564, 0.512, 0.539, 0.511) },
+      { label: 'EEF height', group: 'Behavioral features', v: cv(0.639, 0.657, 0.642, 0.634) },
+      { label: 'Gripper width*', group: 'Behavioral features', tip: flips, v: cv(0.598, 0.529, 0.659, 0.650) },
+    ],
+  });
+
+  // Table IV: temporal negative controls on RoboCasa drops (k = 3)
+  const tv = (obs, act) => ({ all: { obs, act } });
+  buildChart(document.getElementById('chart-temporal'), {
+    kind: 'dot',
+    title: 'Moving or removing the failure onset does not lower the AUROC',
+    sub: 'Temporal controls on RoboCasa drops, k = 3. The value column shows future-state disagreement.',
+    domain: [0.3, 0.8], ticks: [0.3, 0.4, 0.5, 0.6, 0.7, 0.8], tickFmt: t => t.toFixed(1),
+    ref: { v: 0.5, label: 'chance 0.5' },
+    series: [
+      { key: 'obs', name: 'Future-state disagreement', color: FS },
+      { key: 'act', name: 'Action disagreement', color: OTHER },
+    ],
+    valueSeries: 'obs', fmt: auroc, axisTitle: 'AUROC', rowHeader: 'Onset definition',
+    rows: [
+      { label: 'Real onset', ours: true, v: tv(0.706, 0.468) },
+      { label: 'Shifted \u22125 steps', v: tv(0.752, 0.629) },
+      { label: 'Shifted +5 steps', v: tv(0.719, 0.316) },
+      { label: 'Random pseudo-onsets', sub: 'n = 100', v: tv(0.710, 0.588) },
+      { label: 'All steps, no onset', v: tv(0.713, 0.595) },
+      { label: 'Time-reversed episode', v: tv(0.726, 0.376) },
+    ],
+  });
+
+  // Table VII: supervised latent probes, Brier score
+  const pv = (s, sa, a) => ({ s, sa, a });
+  buildChart(document.getElementById('chart-probe'), {
+    kind: 'bar',
+    title: 'LIBERO-trained probes predict success where the policy fails',
+    sub: 'Brier score (lower is better). Held-out LIBERO queries, then zero-shot under LIBERO-Pro perturbations',
+    tabs: [{ key: 's', label: 'Future state' }, { key: 'a', label: 'Action' }, { key: 'sa', label: 'Both' }],
+    def: 'sa', tabsLabel: 'Probe input latent',
+    domain: [0, 1], ticks: [0, 0.25, 0.5, 0.75, 1], tickFmt: t => (t === 0 || t === 1 ? String(t) : t.toFixed(2)),
+    ref: { v: 0.25, label: 'always predict 0.5 (0.25)' },
+    series: [{ key: 'v', name: 'Brier score', color: PROBE }],
+    fmt: v => v.toFixed(3), axisTitle: 'Brier score', rowHeader: 'Evaluation pool', lw: '190px',
+    rows: [
+      { label: 'LIBERO held-out', sub: '96.3% successful queries', group: 'In distribution', v: pv(0.010, 0.012, 0.011) },
+      { label: 'Language', sub: '95.5% successful', group: 'LIBERO-Pro, zero-shot', v: pv(0.033, 0.031, 0.031) },
+      { label: 'Object substitution', sub: '50.2% successful', group: 'LIBERO-Pro, zero-shot', v: pv(0.366, 0.306, 0.304) },
+      { label: 'Position swap', sub: '2.8% successful', group: 'LIBERO-Pro, zero-shot', v: pv(0.645, 0.569, 0.557) },
+      { label: 'Goal change', sub: '3.2% successful', group: 'LIBERO-Pro, zero-shot', v: pv(0.796, 0.749, 0.741) },
+      { label: 'Pooled', sub: '26.9% successful', group: 'LIBERO-Pro, zero-shot', v: pv(0.541, 0.489, 0.482) },
+    ],
+  });
+
+  // Table IX: paired replanning evaluation
+  buildChart(document.getElementById('chart-replan'), {
+    kind: 'bar',
+    title: 'Success rate with the mug distractor',
+    sub: 'LIBERO-Spatial, 150 paired episodes per policy',
+    domain: [0, 100], ticks: [0, 25, 50, 75, 100], tickFmt: t => t + '%',
+    series: [{ key: 'v', name: 'Success rate', color: 'emph' }],
+    fmt: v => v.toFixed(1) + '%', axisTitle: 'Success rate', rowHeader: 'Policy', lw: '190px',
+    rows: [
+      { label: 'Fixed-16', sub: 'never shortens', tip: '111/150 episodes', v: { all: 74.0 } },
+      { label: 'Gated (ours)', sub: 'shortens 33.5% of chunks', ours: true, tip: '113/150 episodes', v: { all: 75.3 } },
+      { label: 'Fixed-8', sub: 'shortens every chunk', tip: '99/150 episodes', v: { all: 66.0 } },
+    ],
+  });
+
+  // branching segmented bar tooltips
+  document.querySelectorAll('.segbar div').forEach(d => {
+    bindTip(d, () => [d.dataset.tipValue, d.dataset.tipName, null, getComputedStyle(d).getPropertyValue('--mark')]);
+  });
+
+  /* ---------- scroll spy for the nav and rail ---------- */
+  const links = [...document.querySelectorAll('[data-spy] a[href^="#"]')];
+  const ids = [...new Set(links.map(a => a.hash.slice(1)))];
+  const targets = ids.map(id => document.getElementById(id)).filter(Boolean)
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+  const rail = document.querySelector('.rail');
+  function spy() {
+    let cur = null;
+    for (const t of targets) if (t.getBoundingClientRect().top <= 96) cur = t;
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = targets[targets.length - 1];
+    const id = cur ? cur.id : null;
+    links.forEach(a => {
+      const also = (a.dataset.also || '').split(' ');
+      const on = id && (a.hash === '#' + id || also.includes(id));
+      if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    });
+    rail.classList.toggle('shown', scrollY > 420);
+  }
+  addEventListener('scroll', spy, { passive: true });
+  spy();
+
+  /* ---------- copy BibTeX ---------- */
+  document.querySelectorAll('[data-copy]').forEach(b => {
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);
+        b.textContent = 'Copied';
+      } catch (e) {
+        b.textContent = 'Select and copy';
+      }
+      setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+    });
+  });
+})();
+</script>
 </body>
 </html>
