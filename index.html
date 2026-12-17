@@ -107,7 +107,6 @@
       padding: 8px 18px; border-radius: 999px;
       background: var(--text); color: #fff; text-decoration: none; font-size: 0.95rem;
     }
-    .btn.ghost { background: #fff; color: var(--text); border: 1px solid var(--line); }
     .btn em { font-style: normal; font-size: 0.68rem; letter-spacing: .08em; padding: 1px 6px; border-radius: 999px; border: 1px solid rgba(255,255,255,.45); }
 
     /* overview */
@@ -298,19 +297,6 @@
     .cards p { margin: 0; font-size: 16px; line-height: 1.55; color: #3d434b; }
     @media (max-width: 760px) { .cards { grid-template-columns: 1fr; } }
 
-    /* bibtex */
-    .bibtex { position: relative; }
-    .bibtex pre {
-      margin: 0; padding: 18px 20px; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 8px;
-      white-space: pre-wrap; padding-right: 84px; font-size: 13.5px; line-height: 1.55;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    }
-    .copy {
-      position: absolute; top: 10px; right: 10px; font-family: var(--sans); font-size: 12.5px;
-      padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer;
-    }
-    .copy:hover { color: var(--text); }
-
     footer { text-align: center; color: var(--muted); font-family: var(--sans); font-size: 0.85rem; margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); }
 
     @media (prefers-reduced-motion: reduce) {
@@ -329,7 +315,6 @@
       <a href="#method">Method</a>
       <a href="#results" data-also="r1 r2 r3 r4">Results</a>
       <a href="#takeaways">Takeaways</a>
-      <a href="#bibtex">BibTeX</a>
       <a class="pdf" href="static/pdfs/vam_uncertainty.pdf" target="_blank" rel="noopener">Paper PDF</a>
     </div>
   </div>
@@ -345,7 +330,6 @@
   <a class="sub" href="#r3">Supervised probes</a>
   <a class="sub" href="#r4">Replanning</a>
   <a href="#takeaways">Takeaways</a>
-  <a href="#bibtex">BibTeX</a>
 </aside>
 
 <main>
@@ -363,7 +347,6 @@
     <p class="venue-sub">Also accepted to the Rethinking Safety Workshop, RSS 2026</p>
     <div class="links">
       <a class="btn" href="static/pdfs/vam_uncertainty.pdf" target="_blank" rel="noopener">Paper <em>PDF</em></a>
-      <a class="btn ghost" href="#bibtex">BibTeX</a>
     </div>
   </header>
 
@@ -721,19 +704,6 @@
       scene-level estimate. We did not run a control that shortens the same fraction of chunks at random; the
       branching analysis covers 10 states and the sample-selection pilot 30 episodes.
     </p>
-  </section>
-
-  <section id="bibtex">
-    <h2>BibTeX</h2>
-    <div class="bibtex">
-      <pre id="bibtex-text">@inproceedings{dahiya2026decomposing,
-  title     = {Decomposing {VAM} Uncertainty: Training-Free and Supervised Probes for Robot Failure Detection},
-  author    = {Dahiya, Liza and Xiong, Ziyin and Kumar, Naman and Bajcsy, Andrea},
-  booktitle = {RSS 2026 Workshop on Trustworthy Embodied Foundation Models},
-  year      = {2026}
-}</pre>
-      <button class="copy" type="button" data-copy="bibtex-text">Copy</button>
-    </div>
   </section>
 
   <footer>Robotics Institute, Carnegie Mellon University</footer>
@@ -1106,18 +1076,6 @@
   addEventListener('scroll', spy, { passive: true });
   spy();
 
-  /* ---------- copy BibTeX ---------- */
-  document.querySelectorAll('[data-copy]').forEach(b => {
-    b.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);
-        b.textContent = 'Copied';
-      } catch (e) {
-        b.textContent = 'Select and copy';
-      }
-      setTimeout(() => { b.textContent = 'Copy'; }, 1600);
-    });
-  });
 })();
 </script>
 </body>
